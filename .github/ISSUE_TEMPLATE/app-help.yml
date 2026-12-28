@@ -1,0 +1,17 @@
+name: Get help
+description: Ask a question about dotMD Reader
+labels: [question]
+body:
+  - type: markdown
+    attributes:
+      value: "Everybody can read this page, so leave private text out. The [README](https://github.com/wilsonmattos/dotmdreader#readme) answers common questions."
+  - type: input
+    id: version
+    attributes: { label: dotMD Reader version, description: "In the menu dotMD Reader, About dotMD Reader", placeholder: 1.0.4 }
+  - type: input
+    id: system
+    attributes: { label: macOS version, placeholder: macOS 15.5 }
+  - type: textarea
+    id: question
+    attributes: { label: What do you need help with? }
+    validations: { required: true }

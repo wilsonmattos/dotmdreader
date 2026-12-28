@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>dotMD Reader</string>
+<key>CFBundleDisplayName</key><string>dotMD Reader</string>
+<key>CFBundleIdentifier</key><string>com.rapidcrush.dotmdreader</string>
+<key>CFBundleExecutable</key><string>dotMD Reader</string>
+<key>CFBundleIconFile</key><string>dotMDreader</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleShortVersionString</key><string>1.0.4</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>LSMinimumSystemVersion</key><string>14.2</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+<key>NSSupportsAutomaticTermination</key><false/>
+<key>NSSupportsSuddenTermination</key><false/>
+<key>NSHumanReadableCopyright</key><string>Copyright © 2026 Rapid Crush, Inc.</string>
+<key>NSDesktopFolderUsageDescription</key><string>Shows the pictures that a markdown file on your Desktop uses, and follows the file when it changes.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>Shows the pictures that a markdown file in Documents uses, and follows the file when it changes.</string>
+<key>NSDownloadsFolderUsageDescription</key><string>Shows the pictures that a markdown file in Downloads uses, and follows the file when it changes.</string>
+<key>NSNetworkVolumesUsageDescription</key><string>Shows markdown files on network drives and follows them when they change.</string>
+<key>NSRemovableVolumesUsageDescription</key><string>Shows markdown files on external drives and follows them when they change.</string>
+<key>SUFeedURL</key><string>https://github.com/wilsonmattos/dotmdreader/releases/latest/download/appcast.xml</string>
+<key>SUPublicEDKey</key><string>e8OYpkWbXzOzQaTLpKI/sUAKpOUtaUuEBPhlAcqpw8Q=</string>
+<key>SUEnableAutomaticChecks</key><true/>
+<key>SUScheduledCheckInterval</key><integer>86400</integer>
+<key>SUAutomaticallyUpdate</key><false/>
+<key>SUEnableSystemProfiling</key><false/>
+<key>SUVerifyUpdateBeforeExtraction</key><true/>
+<key>SURequireSignedFeed</key><true/>
+<key>SURequireFeedBundleIdentifier</key><true/>
+<key>SUSignedFeedFailureExpirationInterval</key><integer>0</integer>
+<key>SUAllowsKeyRotationBeforeExtraction</key><false/>
+<key>SUAllowsPackageUpdates</key><false/>
+<key>CFBundleDocumentTypes</key><array>
+<dict><key>CFBundleTypeName</key><string>Markdown</string><key>CFBundleTypeRole</key><string>Editor</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>net.daringfireball.markdown</string></array><key>NSDocumentClass</key><string>MarkdownDocument</string></dict>
+<dict><key>CFBundleTypeName</key><string>Plain Text</string><key>CFBundleTypeRole</key><string>Editor</string><key>LSHandlerRank</key><string>None</string><key>LSItemContentTypes</key><array><string>public.plain-text</string></array><key>NSDocumentClass</key><string>MarkdownDocument</string></dict>
+</array>
+<key>UTImportedTypeDeclarations</key><array>
+<dict><key>UTTypeIdentifier</key><string>net.daringfireball.markdown</string><key>UTTypeDescription</key><string>Markdown Document</string><key>UTTypeConformsTo</key><array><string>public.plain-text</string></array><key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>md</string><string>markdown</string><string>mdown</string><string>mkd</string><string>mkdn</string><string>mdwn</string><string>mdtext</string><string>mdtxt</string></array><key>public.mime-type</key><array><string>text/markdown</string></array></dict></dict>
+</array>
+</dict></plist>

@@ -1,0 +1,26 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: "Everybody can read this page, so leave private text out of files and screenshots. For a security problem, use the private report link instead."
+  - type: input
+    id: version
+    attributes: { label: dotMD Reader version, description: "In the menu dotMD Reader, About dotMD Reader", placeholder: 1.0.4 (2026122801) }
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes: { label: macOS version and Mac model, placeholder: "macOS 15.5, MacBook Air M2" }
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes: { label: "What happened, and what did you expect?" }
+    validations: { required: true }
+  - type: textarea
+    id: markdown
+    attributes: { label: The markdown that shows it, description: "The few lines that are enough to see the problem", render: markdown }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to make it happen again }
+    validations: { required: true }

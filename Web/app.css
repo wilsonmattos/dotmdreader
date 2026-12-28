@@ -1,0 +1,32 @@
+/* Only inside the app: change marks, removed text, find, the copy button. Never exported or printed. */
+html{overflow-y:scroll;overflow-anchor:none}
+.copy{position:absolute;top:8px;right:8px;font:500 14px/1 var(--display);padding:8px 11px;border:0;border-radius:5px;background:var(--bg);color:var(--soft);opacity:0;transition:opacity .15s;cursor:pointer}
+pre:hover>.copy,.copy:focus-visible{opacity:1}
+section:not(.near)>.side{position:static}
+.side>*{transition:opacity .16s}
+.side>.away{opacity:0;pointer-events:none}
+.parts a[aria-current=true]{color:var(--ink);background:var(--wash);box-shadow:inset 3px 0 var(--accent)}
+.new::after{content:"";flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent);margin-left:auto}
+.side h1.new::after,.side h2.new::after,.side h3.new::after{display:inline-block;margin-left:10px;vertical-align:middle}
+.fresh{position:relative}
+.fresh::before{content:"";position:absolute;left:-18px;top:.2em;bottom:.2em;width:3px;border-radius:2px;background:var(--accent);transition:opacity 1.5s}
+li.fresh::before{left:calc(-1.4em - 14px)}
+.task-list-item.fresh::before{left:-18px}
+/* On the first cell, because a mark on the row itself counts as a cell and moves the others. */
+tr.fresh::before{content:none}
+tr.fresh>:first-child{position:relative}
+tr.fresh>:first-child::before{content:"";position:absolute;left:-14px;top:.2em;bottom:.2em;width:3px;border-radius:2px;background:var(--accent);transition:opacity 1.5s}
+.fresh.settled::before,tr.fresh.settled>:first-child::before{opacity:0}
+.removed{margin:.5em 0;font:400 15px/1.4 var(--display)}
+.removed>button{font:inherit;color:var(--soft);background:none;border:0;border-left:3px dotted var(--accent);padding:6px 12px;min-height:32px;margin-left:-18px;cursor:pointer;border-radius:0 6px 6px 0}
+.removed>button:hover{background:var(--wash);color:var(--ink)}
+.removed>pre{margin:.4em 0 1em;white-space:pre-wrap;font-size:14px;color:var(--soft);text-decoration:line-through;text-decoration-color:var(--line)}
+::highlight(find){background-color:var(--sel)}
+::highlight(found){background-color:var(--accent);color:var(--bg)}
+@media screen and (min-width:921px){
+  .tablewrap.fits{overflow:visible}
+  .tablewrap.fits thead th{position:sticky;top:0;background:var(--bg);z-index:2;border-bottom-color:transparent;background:linear-gradient(var(--line),var(--line)) bottom/100% 1px no-repeat var(--bg);box-shadow:0 -8px 0 var(--bg)}
+}
+.huge .main>*{content-visibility:auto;contain-intrinsic-size:auto 80px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+@media print{.copy,.removed,.new::after,.fresh::before,tr.fresh>:first-child::before{display:none!important}.side>.away{opacity:1}html{overflow:visible}}

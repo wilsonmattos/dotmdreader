@@ -1,0 +1,4 @@
+build/
+dist/
+.harness/
+.DS_Store

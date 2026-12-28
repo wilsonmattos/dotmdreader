@@ -1,0 +1,30 @@
+name: Test
+on:
+  pull_request:
+  push:
+    branches: [main]
+# Read-only, and no secrets: signing happens only on the maintainer's Mac.
+permissions:
+  contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    name: Build and test
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Bun at a fixed version, checked before it is used.
+      - run: |
+          curl -sSfLo "$RUNNER_TEMP/bun.zip" https://github.com/oven-sh/bun/releases/download/bun-v1.3.14/bun-darwin-aarch64.zip
+          echo "d8b96221828ad6f97ac7ac0ab7e95872341af763001e8803e8267652c2652620  $RUNNER_TEMP/bun.zip" | shasum -a 256 -c
+          unzip -q "$RUNNER_TEMP/bun.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/bun-darwin-aarch64" >> "$GITHUB_PATH"
+      - run: (cd Vendor && shasum -a 256 -c SHA256SUMS --quiet)
+      - run: bash check.sh ci
+      # What only released copies have, with the pinned framework.
+      - run: bash build.sh --updater

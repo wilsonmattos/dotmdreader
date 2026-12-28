@@ -30,7 +30,7 @@ one() { case "$1" in
   red|contrast) bun Tests/colors.ts "$1";;
   # With 1, 99, 100 and 101 commits in a day, and 1 on the day after, every number is higher than the one before.
   build-number) r=$(eval "$(grep '^number()' build.sh)"; git() { for _ in $(seq "${day#* }"); do echo "${day% *}"; done; }; for day in "20261228 1" "20261228 99" "20261228 100" "20261228 101" "20261229 1"; do number; echo; done); [ "$(head -1 <<< "$r")" = 2026122801 ] && [ "$(sort -u -t. -k1,1n -k2,2n <<< "$r")" = "$r" ] && [ "$(wc -l <<< "$r")" -eq 5 ]; say $? build-number "$(tr '\n' ' ' <<< "$r")";;
-  export-widths) bun Tests/export-widths.ts "$out/export.html";;
+  export-widths) [ -f "$out/export.html" ] || { say 1 export-widths "there is no exported page, because the check export did not make one"; return 1; }; bun Tests/export-widths.ts "$out/export.html";;
   speed-cold) app_built || { say 1 speed-cold "the app does not build"; return 1; }; bun Tests/speed-cold.ts "$PWD/$app";;
   doctor) app_built || { say 1 doctor "the app does not build"; return 1; }; [ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = "$id" ] && [ -f "$app/Contents/Resources/Web/vendor/mermaid.min.js" ]; say $? doctor "right app, libraries inside";;
   launch) app_built || { say 1 launch "the app does not build"; return 1; }; launch; say $? launch "started";;
@@ -42,16 +42,17 @@ one() { case "$1" in
 swift_default() { bun Tests/default.ts; }
 [ $# -gt 0 ] || { sed -n '2,5p' "$0"; exit 2; }
 if [ "$1" = list ]; then echo $inside $outside | tr ' ' '\n'; exit; fi
-if [ "$1" = ci ]; then set -- $(echo $inside $outside | tr ' ' '\n' | grep -vxE 'speed-warm|speed-cold|large|live|live-burst|live-reopen|signed|default'); fi
+about=""; if [ "$1" = ci ]; then about=yes; set -- $(echo $inside $outside | tr ' ' '\n' | grep -vxE 'speed-warm|speed-cold|large|live|live-burst|live-reopen|conflict-quick|signed|default'); fi
 if [ "$1" = all ]; then set -- $inside $(echo "$outside" | sed 's/ default / /'); fi
 names=$(for n in "$@"; do also "$n"; done | awk '!s[$0]++'); app_checks=(); rest=()
 for n in $names; do if grep -qx "$n" <<< "$inside" || [[ "$n" = look* ]]; then app_checks+=("$n"); else rest+=("$n"); fi; done
 log=$(mktemp -d); tidy() { rm -rf "$log"; for l in 0 1 2 3 9; do defaults delete dotmdreader.checks.lane$l >/dev/null 2>&1; rm -f "$HOME/Library/Preferences/dotmdreader.checks.lane$l.plist"; done; }; trap tidy EXIT
 if [ ${#app_checks[@]} -gt 0 ]; then
   if newer "$bin"; then bash build.sh --checks > "$log/build" 2>&1 || { grep error: "$log/build"; exit 1; }; fi
+  [ -z "$about" ] || "$bin" --about 2>/dev/null
   # The two that measure time run alone, afterwards. The others share four runners.
   slow=(); lanes=("" "" "" ""); i=0
-  for n in "${app_checks[@]}"; do case "$n" in speed-warm|large|live) slow+=("$n");; *) lanes[$((i % 4))]+="${lanes[$((i % 4))]:+,}$n"; i=$((i+1));; esac; done
+  for n in "${app_checks[@]}"; do case "$n" in speed-warm|large|live|conflict-quick) slow+=("$n");; *) lanes[$((i % 4))]+="${lanes[$((i % 4))]:+,}$n"; i=$((i+1));; esac; done
   for l in 0 1 2 3; do [ -z "${lanes[$l]}" ] || "$bin" --check "${lanes[$l]}" --samples Tests/samples --out "$out" --lane $l > "$log/app$l" 2>&1 & done; wait
   [ ${#slow[@]} = 0 ] || "$bin" --check "$(IFS=,; echo "${slow[*]}")" --samples Tests/samples --out "$out" --lane 9 > "$log/slow" 2>&1
 fi

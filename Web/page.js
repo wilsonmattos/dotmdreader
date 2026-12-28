@@ -317,10 +317,14 @@
   function measure() { if (!stale) return; stale = false; heads = [...doc.querySelectorAll("h1,h2,h3,h4,h5,h6")]; tops = heads.map(top); }
   function changed() { stale = true; if (!frame) frame = requestAnimationFrame(() => { frame = 0; mark(); }); }
   // Pictures and diagrams that arrive late push the text down. What is being read is put back at once.
-  let pin = null;
+  let pin = null; const pinTo = (el, line) => { pin = el ? { el, line, at: boxOf(el).getBoundingClientRect().top, y: scrollY } : null; };
   new ResizeObserver(() => { if (pin?.el.isConnected && scrollY > 2) { const d = boxOf(pin.el).getBoundingClientRect().top - (pin.at - (scrollY - pin.y)); if (Math.abs(d) > 1) scrollBy({ top: d, behavior: "instant" }); } changed(); }).observe(doc);
   addEventListener("scroll", () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; mark(); }); }, { passive: true });
-  let refit; addEventListener("resize", () => { clearTimeout(refit); refit = setTimeout(() => { const y = place(); fit(); y(); changed(); }, 120); });
+  // Another width makes the page longer or shorter, and the scroll position then points to other words, or past the end.
+  // The line that was at the top goes back there at once.
+  let refit; addEventListener("resize", () => {
+    if (pin?.el.isConnected && pin.y > 2) { move(yOf(pin.line)); pinTo(pin.el, pin.line); }
+    clearTimeout(refit); refit = setTimeout(() => { const y = place(); fit(); y(); changed(); }, 120); });
   doc.addEventListener("error", (e) => { // a picture that is not there says so, with its description
     const i = e.target; if (i.tagName !== "IMG" || !i.isConnected) return;
     const n = document.createElement("span"); n.className = "nopic"; let f = ""; try { f = decodeURIComponent((i.getAttribute("src") ?? "").split(/[?#]/)[0].split("/").pop()); } catch {}
@@ -348,22 +352,24 @@
     }
     const wide = innerWidth > 920 ? [...doc.querySelectorAll(".wide")].map((w) => w.getBoundingClientRect()).filter((r) => r.bottom > 0 && r.top < h) : [];
     for (const { _side: s } of near) { const r = s?.getBoundingClientRect(); if (r && r.bottom > -200 && r.top < h + 200) for (const n of s.children) { const q = n.getBoundingClientRect(); n.classList.toggle("away", wide.some((w) => w.top < q.bottom + 8 && w.bottom > q.top - 8)); } }
-    { const live = shownBlocks(); let i = firstShown(live); while (live[i]?.el.closest(".side") && boxOf(live[i].el).getBoundingClientRect().top < 0) i++; pin = live[i] ? { el: live[i].el, at: boxOf(live[i].el).getBoundingClientRect().top, y: scrollY } : null; }
+    { const live = shownBlocks(); let i = firstShown(live); while (live[i]?.el.closest(".side") && boxOf(live[i].el).getBoundingClientRect().top < 0) i++; pinTo(live[i]?.el, lineAt(y)); }
     const under = unseen.filter((e) => e.getBoundingClientRect().top >= h - 50), next = under[0] ?? unseen.at(-1), k = under.length || unseen.length;
     const where = next && words(owner(next));
     const state = { type: "state", line: lineAt(y), section: words(side), part: cur && cur !== side ? words(cur) : "", changes: k, below: under.length > 0, where: where ?? "" }, s = JSON.stringify(state);
     if (s !== said) { said = s; tell(state); }
   }
+  // Where a block ends, and at which line: at the next one, or for the last one at the end of the file.
+  const after = (live, i, t) => live[i + 1] ? [top(live[i + 1].el), live[i + 1].line] : [t + boxOf(live[i].el).getBoundingClientRect().height, lines.length];
   function lineAt(y) {
     const live = blocks.filter((b) => b.el?.isConnected && !b.facts); let a = 0, b = live.length;
     while (a < b) { const m = (a + b) >> 1; if (top(live[m].el) <= y + 10) a = m + 1; else b = m; }
     if (!a) return 0;
-    const t = top(live[a - 1].el), n = live[a], l = live[a - 1].line;
-    return n ? l + Math.max(0, Math.min(1, (y + 10 - t) / Math.max(1, top(n.el) - t))) * (n.line - l) : l;
+    const [t, l] = [top(live[a - 1].el), live[a - 1].line], [end, next] = after(live, a - 1, t);
+    return l + Math.max(0, Math.min(1, (y + 10 - t) / Math.max(1, end - t))) * Math.max(0, next - l);
   }
   function yOf(line) {
-    const live = blocks.filter((b) => b.el?.isConnected && !b.facts), i = live.findLastIndex((b) => b.line <= line); if (i < 0 || line < 1) return 0;
-    const t = top(live[i].el), n = live[i + 1]; return t - 10 + (n ? (line - live[i].line) / Math.max(1, n.line - live[i].line) * (top(n.el) - t) : 0);
+    const live = blocks.filter((b) => b.el?.isConnected && !b.facts), i = live.findLastIndex((b) => b.line <= line); if (i < 0 || line <= 0) return 0;
+    const t = top(live[i].el), [end, next] = after(live, i, t); return t - 10 + Math.min(1, (line - live[i].line) / Math.max(1, next - live[i].line)) * (end - t);
   }
   const move = (y, soft) => scrollTo({ top: Math.max(0, y), behavior: soft && !calm() ? "smooth" : "instant" });
   const show = (e, gap = 24) => { for (let d = e.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true; move(top(e) - gap, true); };
@@ -623,6 +629,7 @@
   window.page = {
     show(o) { folder = o.folder; root.dataset.face = o.face; unseen = []; render(o.text, { since: o.since }); if (o.line) move(yOf(o.line)); if (o.anchor) anchor(o.anchor); mark(); return true; },
     update(t, marked) { render(t, { keep: true, mark: marked }); return true; },
+    async wide(w) { for (let i = 0; i < 60 && Math.abs(innerWidth - w) > 1; i++) await new Promise((ok) => setTimeout(ok, 16)); return true; },
     folder(f) { folder = f; return true; },
     anchor, face(f) { const y = place(); root.dataset.face = f; fit(); y(); changed(); return true; },
     outline() { measure(); const y = scrollY, c = tops.findLastIndex((t) => t <= y + 120), news = new Set(unseen.map(owner)); return heads.map((h, i) => ({ text: words(h), level: +h.tagName[1], here: i === c, fresh: news.has(h) })); },

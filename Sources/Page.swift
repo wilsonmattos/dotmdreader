@@ -86,7 +86,7 @@ final class PageView: WKWebView {
     }
 
     // A page that is already loaded waits for the next file, so that opening one takes no time.
-    private static var spare: Page?
+    static var spare: Page?
     static func take() -> Page { let p = spare ?? Page(); spare = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { warm() }; return p }
     static func warm() { if spare == nil { spare = Page() } }
 

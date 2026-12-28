@@ -25,7 +25,7 @@ import os
         bars.orientation = .vertical; bars.spacing = 0; bars.alignment = .leading; bars.distribution = .fill
         for v in [bars, body] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
         NSLayoutConstraint.activate([bars.topAnchor.constraint(equalTo: root.topAnchor), bars.leadingAnchor.constraint(equalTo: root.leadingAnchor), bars.trailingAnchor.constraint(equalTo: root.trailingAnchor), body.topAnchor.constraint(equalTo: bars.bottomAnchor), body.leadingAnchor.constraint(equalTo: root.leadingAnchor), body.trailingAnchor.constraint(equalTo: root.trailingAnchor), body.bottomAnchor.constraint(equalTo: root.bottomAnchor)])
-        page.view.frame = body.bounds; page.view.autoresizingMask = [.width, .height]; page.view.alphaValue = 0; page.view.pageZoom = CGFloat(Memory.size); body.addSubview(page.view)
+        root.layoutSubtreeIfNeeded(); page.view.frame = body.bounds; page.view.autoresizingMask = [.width, .height]; page.view.alphaValue = 0; page.view.pageZoom = CGFloat(Memory.size); body.addSubview(page.view)
         page.heard = { [weak self] in self?.heard($0) }
         page.dropped = { if MarkdownDocument.isMarkdown($0) { Links.document($0, nil) } }
         page.restarted = { [weak self] in Task { @MainActor in await self?.first() } }
@@ -45,6 +45,8 @@ import os
         var a: [String: Any] = ["text": doc.text, "folder": Output.folder(doc), "face": Memory.face, "line": 0.0]
         var since = ""
         if let u = doc.fileURL { a["line"] = Memory.place(u); if let s = Memory.lastRead(u), !s.isExactly(doc.text) { a["since"] = s; since = ", since" } }
+        // The page is told its width a moment after the window has it. Shown before that, tables and the place would be made for another width.
+        window?.contentView?.layoutSubtreeIfNeeded(); await page.call("page.wide(w)", ["w": page.view.bounds.width / page.view.pageZoom])
         await page.call("page.show({text, folder, face, line\(since)})", a)
         page.view.alphaValue = 1; shown = true; Self.log.notice("page shown")
         if !editing { window?.makeFirstResponder(page.view) }

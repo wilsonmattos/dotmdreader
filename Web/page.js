@@ -60,11 +60,42 @@
   const fence = md.renderer.rules.fence;
   md.renderer.rules.fence = (t, i, o, e, self) => t[i].info.trim() === "math" ? mathHTML(t[i].content, true, t[i].content) : fence(t, i, o, e, self);
 
+  // Lines written one under the other stay on lines of their own, unless the writer wrapped the text at a fixed width.
+  // A file counts as wrapped when most lines (3 of 5, and at least 3) end where the next word no longer fitted in one width
+  // for the whole file, and a third of them stop inside a sentence. There a line flows on when the next word did not fit, or
+  // when it stops inside a sentence, also before code, a link or a number, and is more than half full. When in doubt a line
+  // stays on its own.
+  const ended = /[.!?:;][\])}"'”’*_`]*$/, small = /^["'“‘(*_]*\p{Ll}/u, goes = /^(?:[\d`[(]|["'“‘*_]*\p{Ll})/u, whole = /^(?:`[^`]*`|!?\[[^\]]*\]\([^)]*\)|\S)\S*/; // a piece of code or a link counts as one word
+  const formed = /(?: {2}|\\|(?:<br\s*\/?>|\$\$|^\[!\w+\]) ?)$/i; // what ends a line by itself: a break of the writer, a formula, the name of an alert
+  // A line that holds only pictures, with or without links. Rows of badges are written this way, and they stay a row.
+  const row = /^\s*(?:(?:!\[[^\]]*\](?:\([^)]*\)|\[[^\][]*\])?|\[(?=!\[)|\](?:\([^)]*\)|\[[^\][]*\])|<\/?(?:a|img|picture|source)\b[^>]*>)\s*)+$/i, pictures = (l) => /!\[|<img\b/i.test(l) && row.test(l);
+  const slack = 10, turn = (l, next) => { const a = l.trimEnd(), b = next.trimStart(); return { at: a.length, to: a.length + 1 + (whole.exec(b)?.[0].length ?? 0), inside: !ended.test(a) && small.test(b), on: !ended.test(a) && goes.test(b) }; };
+  function widthOf(turns) {
+    if (turns.length < 3 || turns.filter((t) => t.inside).length * 3 < turns.length) return 0;
+    let best = 0, most = 0;
+    for (let w = 55; w <= 130; w++) { let n = 0; for (const t of turns) if (t.at <= w && t.to > w - slack) n++; if (n > most) { most = n; best = w; } }
+    return most >= 3 && most * 5 >= turns.length * 3 ? best : 0;
+  }
+  function stays(l, next, width) {
+    if (formed.test(l) || /^\s*<br\b/i.test(next)) return false;
+    const a = pictures(l), b = pictures(next); if (a || b) return a !== b;
+    const t = turn(l, next); return !width || !(t.on ? t.to > width / 2 : t.at <= width + slack && t.to > width - slack);
+  }
+  md.core.ruler.before("inline", "width", (s) => { s.env.width = widthOf(s.tokens.flatMap((t, k) => t.type !== "inline" || !t.content.includes("\n") || s.tokens[k - 1]?.type === "heading_open" ? [] : t.content.split("\n").flatMap((l, i, all) => i + 1 < all.length && !formed.test(l) && !pictures(l) && !pictures(all[i + 1]) ? [turn(l, all[i + 1])] : []))); });
+  const newline = md.inline.ruler.__rules__.find((r) => r.name === "newline").fn;
+  md.inline.ruler.at("newline", (s, silent) => {
+    const { src, pos } = s; if (!newline(s, silent)) return false;
+    const t = s.tokens.at(-1), end = src.indexOf("\n", pos + 1);
+    if (!silent && t.type === "softbreak" && stays(src.slice(src.lastIndexOf("\n", pos - 1) + 1, pos), src.slice(pos + 1, end < 0 ? src.length : end), s.env.width)) { t.type = "hardbreak"; t.info = "kept"; }
+    return true;
+  });
+
   const slug = (s) => s.trim().toLowerCase().replace(/[^\p{L}\p{M}\p{N}\p{Pc}\- ]/gu, "").replace(/ /g, "-");
   md.core.ruler.push("anchors", (s) => {
     const used = new Map();
     s.tokens.forEach((t, i) => {
       if (t.type !== "heading_open") return;
+      for (const c of s.tokens[i + 1].children) if (c.info === "kept") c.type = "softbreak"; // a heading over two lines is one heading
       const base = slug(s.tokens[i + 1].children.filter((c) => c.type === "text" || c.type === "code_inline").map((c) => c.content).join("")) || "section";
       let n = used.get(base) ?? 0, id = n ? `${base}-${n}` : base; while (used.has(id)) id = `${base}-${++n}`;
       used.set(base, n + 1); if (id !== base) used.set(id, 1);
@@ -126,7 +157,7 @@
       if (html.trim()) out.push({ html, line, source: foot ? notes.used.join("\n") : maps.length ? all.slice(line, maps.reduce((a, m) => Math.max(a, m[1]), 0)).join("\n").trimEnd() : html, foot, level: tokens[i].type === "heading_open" ? +tokens[i].tag[1] : 0 });
       i = j;
     }
-    for (const n of notes.unused) { const at = out.findIndex((b) => b.line > n.line || b.foot); out.splice(at < 0 ? out.length : at, 0, { html: `<p>${esc(n.text)}</p>`, line: n.line, source: n.text }); }
+    for (const n of notes.unused) { const at = out.findIndex((b) => b.line > n.line || b.foot); out.splice(at < 0 ? out.length : at, 0, { html: `<p>${n.text.split("\n").map((l, i, all) => esc(l) + (i + 1 < all.length && stays(l, all[i + 1], env.width) ? "<br>" : "")).join("\n")}</p>`, line: n.line, source: n.text }); }
     return { blocks: out, lines: all };
   }
   // The lines of every footnote. One that nothing points to is still shown, where it was written.
@@ -234,7 +265,7 @@
     ready("mermaid", go);
   }
   // A drawn diagram takes the place of its source, in the page and in the list of blocks.
-  function swap(from, to) { for (const c of ["fresh", "settled"]) if (from.classList.contains(c)) to.classList.add(c); for (const b of blocks) if (b.el === from) b.el = to; to._before = from._before; to._after = from._after; unseen = unseen.map((u) => u === from ? to : u); const y = place(); from.replaceWith(to); y(); if (query) find(query, true); changed(); }
+  function swap(from, to) { pass(from, to); for (const b of blocks) if (b.el === from) b.el = to; to._before = from._before; to._after = from._after; const y = place(); from.replaceWith(to); y(); if (query) find(query, true); changed(); }
   dark.addEventListener("change", () => { for (const f of doc.querySelectorAll(".diagram")) keep(chain = chain.then(async () => { f.innerHTML = await svg(f.dataset.diagram, dark.matches); }).catch(() => {})); });
 
   // ---------- the page: a title, then sections with their heading at the side ----------
@@ -394,19 +425,21 @@
       const b = live[i], r = boxOf(b.el).getBoundingClientRect(); if (r.top > innerHeight) break;
       if (b.el.closest(".side")) { if (r.top >= 0) seen.push({ b, el: b.el, at: r.top }); continue; } // a heading that is held at the top says nothing
       const count = new Map();
-      for (const u of units(b.el)) { const key = ownWords(u), n = count.get(key) ?? 0, q = u.getBoundingClientRect(); count.set(key, n + 1); if (q.bottom > 0 && q.top < innerHeight) seen.push({ b, el: u, key, n, at: q.top }); }
+      for (const u of units(b.el)) { const key = ownWords(u), n = count.get(key) ?? 0, q = u.getBoundingClientRect(); count.set(key, n + 1); if (q.bottom > 0 && q.top < innerHeight) seen.push({ b, el: u, key, n, at: q.top, tall: q.height }); }
     }
     return (to) => {
       for (const x of seen) {
         let e = x.el.isConnected ? x.el : null;
         if (!e && to && x.key) { let n = x.n; const all = (to.get(x.b) ?? []).flatMap((b) => b.el ? units(b.el) : []).filter((u) => ownWords(u) === x.key); e = all[Math.min(n, all.length - 1)]; }
-        if (e) { const d = boxOf(e).getBoundingClientRect().top - x.at; if (Math.abs(d) > .5) scrollBy({ top: d, behavior: "instant" }); return; }
+        // The same source in another shape: a paragraph cut by the top of the window stays cut at the same words, more or less.
+        if (e) { const r = boxOf(e).getBoundingClientRect(), d = r.top - (x.at < 0 && x.tall && to?.get(x.b)?.[0]?.source === x.b.source ? x.at * r.height / x.tall : x.at); if (Math.abs(d) > .5) scrollBy({ top: d, behavior: "instant" }); return; }
       }
       move(yOf(line));
     };
   }
 
   // ---------- what changed ----------
+  function pass(from, to) { for (const c of ["fresh", "settled"]) if (from.classList.contains(c)) to.classList.add(c); if (from._timer) settle(to); unseen = unseen.map((u) => u === from ? to : u); } // the marks of one element go to another
   function settle(e) { if (e._timer) return; e._timer = setTimeout(() => e.classList.add("settled"), 6000); }
   // Where two lists differ: { from, to } in the first, { at, end } in the second. Exact for small stretches;
   // long ones are first split at the entries that both have exactly once.
@@ -475,6 +508,8 @@
       for (; i < g.to; i++) to.set(old[i], now); j = g.end;
     }
     for (const b of blocks) b.el ??= build(b, how.keep);
+    // The same source can get another shape, as when the file starts to count as wrapped. What was marked in it stays marked.
+    for (const [o, n] of pairs) if (o.el && n.el && o.el !== n.el) { const to = [n.el, ...units(n.el)]; [o.el, ...units(o.el)].forEach((e, i) => { if (to[i] && e.classList.contains("fresh")) pass(e, to[i]); }); }
     // A renamed heading keeps its section, and with it everything a person selected there.
     for (const [o, n] of [...pairs.filter(([o]) => o.level), ...heads2]) if (o.el && n.el && o.el !== n.el && sectionOf.has(o.el) && !sectionOf.has(n.el)) { sectionOf.set(n.el, sectionOf.get(o.el)); sectionOf.delete(o.el); }
     // Notes about removed lines move on when the block they belong to goes.

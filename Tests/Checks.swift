@@ -94,6 +94,36 @@ import WebKit
         if let t = img.tiffRepresentation, let b = NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:]) { try? b.write(to: u) }
     }
     static func refresh(_ w: NSWindow) { w.displayIfNeeded(); w.contentView?.layoutSubtreeIfNeeded() }
+    /// A text as JavaScript writes it.
+    static func quoted(_ s: String) -> String { String(data: try! JSONEncoder().encode(s), encoding: .utf8)! }
+    static let wrapped = """
+    # Wrapped at 80
+
+    The harbor office keeps a paper copy of every tide table that was printed since
+    1950, and people still come by to look one up when a boat is late or when a
+    story needs a date. The tables are in the tall case beside the door, by year.
+    Nobody has ever lost one, which says something about the people who borrow them.
+
+    - The first shelf holds the years before the new pier was built, when boats tied
+      up along the old wall and the ferry left from the other side of the river.
+    - The second shelf holds everything after that, with notes in pencil by the men
+      who read the gauge each morning.
+    - The keeper writes every one of them down with
+      `gauge --note today`, and never rubs one out.
+
+    > A tide table is a promise that the sea has kept so far, and the harbor master
+    > used to say so to every new pilot who asked him why he still checked the gauge.
+
+    > [!NOTE]
+    > The night boat leaves an hour earlier in winter, because the channel is narrow
+    > and the light on the long pier is hard to see in the rain.
+
+    The oldest page is from a year with two great storms.[^1]
+
+    [^1]: Both came in the same week, and the second one took the small lighthouse
+        with it before anyone could row out and bring the lamp back to the shore.
+
+    """
     static func long(_ n: Int, _ name: String? = nil) throws -> URL { try write(name ?? "long-\(UUID().uuidString.prefix(6)).md", "# A long file\n\n" + (1...n).map { "## Section \($0)\n\nParagraph \($0) says something about section number \($0), in a sentence that is long enough to wrap in a narrow window.\n\n- item \($0) a\n- item \($0) b\n\n### Part \($0).1\n\nMore words for part \($0).1.\n" }.joined(separator: "\n")) }
     /// A small disk of its own, gone afterwards.
     static func onDisk(_ fs: String, _ then: (URL) async throws -> Void) async throws {
@@ -153,6 +183,40 @@ import WebKit
         "footnotes": { let (_, r) = try await open(sample("all.md")); _ = await js(r, "document.querySelector('.footnote-ref a').click()"); await wait(1.2); let y = try await num(r, "document.querySelector('.footnote-item').getBoundingClientRect().top"); try await need(y > -1 && y < 900, "note at \(y)"); return "the note is in view" },
         "footnotes-back": { let (_, r) = try await open(sample("all.md")); _ = await js(r, "page.to(9999)"); _ = await js(r, "document.querySelector('.footnote-backref').click()"); await wait(1.2); let y = try await num(r, "document.querySelector('.footnote-ref').getBoundingClientRect().top"); try await need(y > -1 && y < 900, "mark at \(y)"); return "the mark is in view" },
         "alerts": { let (_, r) = try await open(sample("all.md")); let a = try await str(r, "[...document.querySelectorAll('.alert')].map(a=>a.querySelector('.name').textContent+':'+a.children[1].textContent.trim()).join('|')"); try await need(a == "Note:A note.|Tip:A tip.|Important:Important words.|Warning:A warning.|Caution:Take care.", a); return "5 of 5" },
+        "lines": { // one item on each line, with no empty line between them: every line stays on its own, wherever it is and wherever it goes
+            let (_, r) = try await open(try write("lines.md", "# L\n")), ten = Array(repeating: ["Why: Someone moves a boat by hand or by the big wheel at the pier.", "Lane: Harbor"], count: 10)
+            let rule = { (n: Int, i: Int) in "**" + String(String(repeating: "A boat leaves the inner harbor before the tide turns and no one waits for a late guest, ", count: 4).prefix(n - 24)) + "x.** (a note 2026-01-0\(i))" }
+            let rules = [113, 93, 92, 242, 101, 118, 97, 109, 121].enumerated().map { rule($1, $0 + 1) }, bare = { (l: [String]) in l.map { $0.replacingOccurrences(of: "**", with: "") }.joined(separator: "\n") }
+            let shapes: [(String, [[String]])] = [("a list of rules", [rules]), ("its first two lines", [Array(rules.prefix(2))]), ("labels", [["Name: Ada", "City: Portland"]]), ("an address", [["Tide House", "12 Harbor Road", "Portland"]]), ("pairs", ten)]
+            let places: [(String, String, String)] = [("a paragraph", "", ""), ("a list item", "- ", "  "), ("a quote", "> ", "> "), ("an alert", "> [!NOTE]\n> ", "> "), ("a footnote", "Text.[^1]\n\n[^1]: ", "    ")]
+            for (what, groups) in shapes { for (place, first, next) in places where groups.count == 1 || first.isEmpty {
+                let text = groups.map { first + $0.joined(separator: "\n" + next) }.joined(separator: "\n\n"); _ = await js(r, "page.update(\(quoted(text)), false)"); let page = try await str(r, "document.getElementById('doc').innerText")
+                try await need(page.components(separatedBy: bare(groups[0])).count == groups.count + 1, "\(what) in \(place) shows as: \(page.prefix(200))")
+                if first.contains("[!") { let words = try await str(r, "document.querySelector('.alert').children[1].innerText+'|'+document.querySelector('.alert').children[1].innerHTML.trim().startsWith('<br')"); try await need(words == bare(groups[0]) + "|false", "\(what) in an alert starts with an empty line, or is something else: \(words.prefix(200))") }
+            } }
+            _ = await js(r, "page.update(\(quoted("one  \ntwo\\\nthree<br>\nfour\n<br>\nfive")), false)"); let hard = try await str(r, "document.querySelector('#doc p').innerText"); try await need(hard == "one\ntwo\nthree\nfour\nfive", "breaks of the writer: \(hard)")
+            let (d, _) = try await open(try write("lines-out.md", "# L\n\nName: Ada\nCity: Portland\n")), b = NSPasteboard(name: .init("dotmd-checks-lines")); await Output.copy(d, to: b); let rich = b.string(forType: .html) ?? "", plain = b.string(forType: .string) ?? ""; b.releaseGlobally()
+            let to = work.appendingPathComponent("lines.html"), pdf = work.appendingPathComponent("lines.pdf"); _ = try await Output.html(d, to: to); try await need(await Output.pdf(d, to: pdf), "no PDF")
+            let html = try String(contentsOf: to, encoding: .utf8), paper = (PDFDocument(url: pdf)?.string ?? "").components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
+            try await need(html.contains("Name: Ada<br>\nCity: Portland"), "merged in the exported page"); try await need(rich.contains("Name: Ada<br>\nCity: Portland"), "merged in the formatted copy"); try await need(plain.contains("Name: Ada\nCity: Portland"), "merged in the plain copy: \(plain)"); try await need(paper.contains("Name: Ada") && paper.contains("City: Portland"), "merged in the PDF: \(paper)")
+            return "\(shapes.count) shapes, also in lists, quotes, alerts and notes, and in all that leaves the app"
+        },
+        "lines-wrapped": { // a text wrapped at 80 flows, and a list of labels in the same file does not
+            let (d, r) = try await open(try write("wrapped.md", wrapped)); let count = "document.querySelectorAll('#doc br').length"; let left = try await int(r, count); try await need(left == 0, "\(left) line breaks left"); let words = try await str(r, "document.querySelector('.alert').children[1].innerText"); try await need(words.hasPrefix("The night boat") && !words.contains("\n"), "the alert shows \(words)")
+            let b = NSPasteboard(name: .init("dotmd-checks-wrapped")); await Output.copy(d, to: b); let rich = b.string(forType: .html) ?? "<br>", plain = b.string(forType: .string) ?? ""; b.releaseGlobally(); let to = work.appendingPathComponent("wrapped.html"); _ = try await Output.html(d, to: to); let html = try String(contentsOf: to, encoding: .utf8)
+            try await need(!html.contains("<br>") && !rich.contains("<br>") && plain.contains("printed since 1950, and people"), "the text is cut in what leaves the app")
+            _ = await js(r, "page.update(\(quoted(wrapped + "\nName: Ada\nCity: Portland\n\none  \ntwo\\\nthree<br>\nfour\n")), false)"); let kept = try await int(r, count); try await need(kept == 4, "\(kept) line breaks, not the 1 between two labels and the 3 of the writer"); return "0 breaks left in paragraphs, a list, a quote, an alert and a note; labels in the same file keep theirs"
+        },
+        "lines-live": { // a file starts to count as wrapped while it is written, and stops again
+            let two = { (n: String) in "\(n) boats keep to the outer channel until the light on the long pier has turned\ngreen, and only then do they come in.\n\n" }, fill = { (r: ClosedRange<Int>) in r.map { "Filler \($0).\n\n" }.joined() }
+            let start = "# Live\n\n" + fill(1...40) + two("Seven") + fill(41...90), more = start + two("Eight"), all = more + two("Nine"), u = try write("lines-live.md", start), (d, r) = try await open(u, width: 620)
+            let count = "document.querySelectorAll('#doc br').length", marked = "[...document.querySelectorAll('.fresh')].map(e=>e.textContent.split(' ')[0]).join()", long = "[...document.querySelectorAll('#doc p')].find(e=>e.textContent.startsWith('Seven'))"
+            let put = { (t: String) in try Data(t.utf8).write(to: u); try await must { d.text == t }; await wait(0.3) }, cut = "(r=>-r.top/r.height)(\(long).getBoundingClientRect())"
+            _ = await js(r, "scrollBy({top:\(long).getBoundingClientRect().bottom+4,behavior:'instant'})"); await wait(0.2); try await put(more); var n = try await int(r, count); try await need(n == 2, "\(n) breaks before"); let a = try await num(r, top("Filler 43")), y = try await int(r, "scrollY")
+            try await put(all); n = try await int(r, count); try await need(n == 0, "\(n) old breaks left"); var m = try await str(r, marked); try await need(m == "Eight,Nine", "marked: \(m)"); let b = try await num(r, top("Filler 43")), z = try await int(r, "scrollY"); try await need(abs(a - b) <= 1 && z != y, "the words moved by \(b - a) px, the page by \(z - y)")
+            _ = await js(r, "scrollBy({top:(r=>r.top+r.height/2)(\(long).getBoundingClientRect()),behavior:'instant'})"); await wait(0.2); let half = try await num(r, cut); try await put(more); n = try await int(r, count); try await need(n == 2, "\(n) breaks after"); let now = try await num(r, cut); try await need(abs(half - now) < 0.05, "cut at \(half), then at \(now)")
+            m = try await str(r, marked); try await need(m == "Eight", "marked at the end: \(m)"); return "2 breaks, none, 2 again; the place stays and only new words are marked"
+        },
         "code": {
             let l = ["bash": "if true; then echo hi; fi", "c": "int main() { return 0; }", "cpp": "class A { int x; };", "csharp": "public class A { }", "css": "a { color: blue; }", "diff": "+ added\n- gone", "go": "func main() { return }", "graphql": "query { user }", "ini": "[a]\nb = 1", "java": "public class A { }", "javascript": "const a = 1;", "json": "{\"a\": 1}", "kotlin": "fun main() { val a = 1 }", "less": "@a: 1px;", "lua": "local a = 1", "makefile": "all:\n\techo hi", "markdown": "# Title", "objectivec": "@interface A\n@end", "perl": "my $a = 1;", "php": "<?php echo 1;", "python": "def a(): return 1", "r": "a <- function(x) 1", "ruby": "def a; 1; end", "rust": "fn main() { let a = 1; }", "scss": "$a: 1px;", "sql": "select 1 from a", "swift": "let a = 1", "typescript": "const a: number = 1;", "xml": "<a b=\"c\"></a>", "yaml": "a: 1"]
             let u = try write("code.md", l.sorted { $0.key < $1.key }.map { "```\($0.key)\n\($0.value)\n```\n" }.joined(separator: "\n")), (_, r) = try await open(u); _ = await js(r, "page.settled()"); let plain = await js(r, "[...document.querySelectorAll('#doc pre code')].filter(c=>!c.querySelector('span')).map(c=>c.className)") as? [String] ?? ["?"]; try await need(plain.isEmpty, "no color in \(plain)"); let n = try await int(r, "document.querySelectorAll('#doc pre code').length"); try await need(n == l.count, "\(n) of \(l.count) blocks"); return "\(n) languages"

@@ -67,6 +67,8 @@
   // stays on its own.
   const ended = /[.!?:;][\])}"'”’*_`]*$/, small = /^["'“‘(*_]*\p{Ll}/u, goes = /^(?:[\d`[(]|["'“‘*_]*\p{Ll})/u, whole = /^(?:`[^`]*`|!?\[[^\]]*\]\([^)]*\)|\S)\S*/; // a piece of code or a link counts as one word
   const formed = /(?: {2}|\\|(?:<br\s*\/?>|\$\$|^\[!\w+\]) ?)$/i; // what ends a line by itself: a break of the writer, a formula, the name of an alert
+  // A line that holds only pictures, with or without links. Rows of badges are written this way, and they stay a row.
+  const row = /^\s*(?:(?:!\[[^\]]*\](?:\([^)]*\)|\[[^\][]*\])?|\[(?=!\[)|\](?:\([^)]*\)|\[[^\][]*\])|<\/?(?:a|img|picture|source)\b[^>]*>)\s*)+$/i, pictures = (l) => /!\[|<img\b/i.test(l) && row.test(l);
   const slack = 10, turn = (l, next) => { const a = l.trimEnd(), b = next.trimStart(); return { at: a.length, to: a.length + 1 + (whole.exec(b)?.[0].length ?? 0), inside: !ended.test(a) && small.test(b), on: !ended.test(a) && goes.test(b) }; };
   function widthOf(turns) {
     if (turns.length < 3 || turns.filter((t) => t.inside).length * 3 < turns.length) return 0;
@@ -76,14 +78,15 @@
   }
   function stays(l, next, width) {
     if (formed.test(l) || /^\s*<br\b/i.test(next)) return false;
+    const a = pictures(l), b = pictures(next); if (a || b) return a !== b;
     const t = turn(l, next); return !width || !(t.on ? t.to > width / 2 : t.at <= width + slack && t.to > width - slack);
   }
-  md.core.ruler.before("inline", "width", (s) => { s.env.width = widthOf(s.tokens.flatMap((t) => t.type !== "inline" || !t.content.includes("\n") ? [] : t.content.split("\n").flatMap((l, i, all) => i + 1 < all.length && !formed.test(l) ? [turn(l, all[i + 1])] : []))); });
+  md.core.ruler.before("inline", "width", (s) => { s.env.width = widthOf(s.tokens.flatMap((t, k) => t.type !== "inline" || !t.content.includes("\n") || s.tokens[k - 1]?.type === "heading_open" ? [] : t.content.split("\n").flatMap((l, i, all) => i + 1 < all.length && !formed.test(l) && !pictures(l) && !pictures(all[i + 1]) ? [turn(l, all[i + 1])] : []))); });
   const newline = md.inline.ruler.__rules__.find((r) => r.name === "newline").fn;
   md.inline.ruler.at("newline", (s, silent) => {
     const { src, pos } = s; if (!newline(s, silent)) return false;
     const t = s.tokens.at(-1), end = src.indexOf("\n", pos + 1);
-    if (!silent && t.type === "softbreak" && stays(src.slice(src.lastIndexOf("\n", pos - 1) + 1, pos), src.slice(pos + 1, end < 0 ? src.length : end), s.env.width)) t.type = "hardbreak";
+    if (!silent && t.type === "softbreak" && stays(src.slice(src.lastIndexOf("\n", pos - 1) + 1, pos), src.slice(pos + 1, end < 0 ? src.length : end), s.env.width)) { t.type = "hardbreak"; t.info = "kept"; }
     return true;
   });
 
@@ -92,6 +95,7 @@
     const used = new Map();
     s.tokens.forEach((t, i) => {
       if (t.type !== "heading_open") return;
+      for (const c of s.tokens[i + 1].children) if (c.info === "kept") c.type = "softbreak"; // a heading over two lines is one heading
       const base = slug(s.tokens[i + 1].children.filter((c) => c.type === "text" || c.type === "code_inline").map((c) => c.content).join("")) || "section";
       let n = used.get(base) ?? 0, id = n ? `${base}-${n}` : base; while (used.has(id)) id = `${base}-${++n}`;
       used.set(base, n + 1); if (id !== base) used.set(id, 1);
